@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jira Tracker · Migraciones y Productividad BBVA</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js para gráficos interactivos -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            bbva: {
+              950: '#04142b',
+              900: '#072146',
+              850: '#0a2752',
+              800: '#004481',
+              700: '#1464A5',
+              600: '#1973B8',
+              cyan: '#2dcccd',
+              100: '#EBF4FA',
+              50: '#F4F8FB'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Estilos de scrollbar sutiles */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.7); }
+
+    /* Estilos Kanban Drag & Drop */
+    .kanban-card { cursor: grab; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .kanban-card:active { cursor: grabbing; }
+    .kanban-card.dragging { opacity: 0.45; transform: scale(0.98); }
+    .kanban-col.drag-over {
+      background-color: rgba(25, 115, 184, 0.08);
+      border-color: #1973B8;
+    }
+    .dark .kanban-col.drag-over {
+      background-color: rgba(45, 204, 205, 0.12);
+      border-color: #2dcccd;
+    }
+
+    /* Hoja de estilos para Impresión / Exportar PDF */
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      header, .no-print, #toastContainer, #importModal, #dailyModal, #ticketDrawer, #drawerBackdrop {
+        display: none !important;
+      }
+      main { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+      .print-break-inside { break-inside: avoid; }
+      .shadow-xs, .shadow-sm, .shadow-md, .shadow-lg { box-shadow: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-bbva-950 text-slate-800 dark:text-slate-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- ===================================================================== -->
+  <!-- BARRA DE NAVEGACIÓN SUPERIOR                                          -->
+  <!-- ===================================================================== -->
+  <header class="bg-bbva-900 dark:bg-bbva-950 text-white shadow-md sticky top-0 z-30 border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <!-- Fila 1: Identidad y Herramientas Globales -->
+      <div class="h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <div class="flex items-center gap-3">
+          <div class="bg-bbva-800 dark:bg-bbva-850 p-2 rounded-xl shadow-inner border border-sky-400/25">
+            <svg class="w-6 h-6 text-bbva-cyan" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-sm sm:text-lg font-bold tracking-tight leading-tight">Jira Control & Productividad</h1>
+              <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-bbva-cyan/20 text-bbva-cyan border border-bbva-cyan/30">Pro</span>
+            </div>
+            <p class="text-[11px] text-sky-200/80 hidden sm:block">jira.globaldevtools.bbva.com · Workspace Ejecutivo</p>
+          </div>
+        </div>
+
+        <!-- Controles Globales -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <span id="dataSourceBadge" class="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-bbva-950/80 text-slate-300 border border-slate-700/80">
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+            Sin datos cargados
+          </span>
+
+          <!-- Botón Resumen Daily -->
+          <button onclick="openDailySummaryModal()" class="inline-flex items-center gap-1.5 bg-emerald-600/90 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-2 rounded-xl transition shadow-xs cursor-pointer" title="Generar reporte rápido para Daily / Teams">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+            </svg>
+            <span class="hidden md:inline">Resumen Daily</span>
+          </button>
+
+          <!-- Botón Importar Datos -->
+          <button onclick="toggleModal('importModal', true)" class="inline-flex items-center gap-1.5 bg-bbva-600 hover:bg-bbva-700 text-white text-xs font-semibold px-3 sm:px-3.5 py-2 rounded-xl transition shadow-xs cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span>Importar Jira</span>
+          </button>
+
+          <!-- Botón Cargar Demo -->
+          <button onclick="loadDemoData()" class="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/15 text-sky-100 text-xs font-medium px-2.5 sm:px-3 py-2 rounded-xl border border-white/10 transition cursor-pointer" title="Cargar 22 tickets realistas de prueba">
+            <svg class="w-4 h-4 text-bbva-cyan" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+            </svg>
+            <span class="hidden lg:inline">Demo</span>
+          </button>
+
+          <!-- Interruptor Modo Oscuro / Claro -->
+          <button onclick="toggleTheme()" id="themeToggleBtn" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-sky-200 transition cursor-pointer" title="Alternar Modo Oscuro / Claro">
+            <svg id="iconSun" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            <svg id="iconMoon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Fila 2: Pestañas Principales -->
+      <nav class="flex items-center justify-between border-t border-white/10 pt-2 overflow-x-auto">
+        <div class="flex items-center gap-1 sm:gap-2">
+          <button id="tabBtn-migrations" onclick="switchTab('migrations')" class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-bbva-cyan text-white bg-white/10 transition cursor-pointer whitespace-nowrap">
+            <svg class="w-4 h-4 text-bbva-cyan" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
+            </svg>
+            <span>Tablero de Tickets</span>
+            <span id="badgeCountScope" class="ml-1 px-2 py-0.5 text-[11px] rounded-full bg-bbva-cyan/20 text-bbva-cyan">0</span>
+          </button>
+
+          <button id="tabBtn-dashboard" onclick="switchTab('dashboard')" class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer whitespace-nowrap">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" />
+            </svg>
+            <span>Dashboard de Productividad</span>
+            <span id="badgeCountAll" class="ml-1 px-2 py-0.5 text-[11px] rounded-full bg-slate-700 text-slate-200">0</span>
+          </button>
+        </div>
+
+        <button onclick="window.print()" class="hidden sm:inline-flex items-center gap-1.5 text-xs text-sky-200 hover:text-white px-3 py-1.5 rounded-lg hover:bg-white/10 transition cursor-pointer" title="Imprimir o guardar vista actual en PDF">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span>Imprimir / PDF</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Toast Flotante -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- CONTENIDO PRINCIPAL                                                   -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 1: TABLERO DE TICKETS (Cuadrícula + Kanban Drag & Drop)     -->
+    <!-- =================================================================== -->
+    <div id="view-migrations" class="space-y-5">
+
+      <!-- Barra de Meta Personal / Progreso de Cierre -->
+      <section class="bg-white dark:bg-bbva-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex-1 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-bbva-800 dark:text-bbva-cyan">Meta Personal de Resolución</span>
+              <span id="goalSubtitle" class="text-xs text-slate-500 dark:text-slate-400">(Tickets en Accepted / Done)</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-bold">
+              <span id="goalProgressText" class="text-emerald-600 dark:text-emerald-400">0 / 15 resueltos (0%)</span>
+              <button onclick="promptGoalTarget()" class="text-bbva-600 dark:text-sky-400 hover:underline font-medium cursor-pointer no-print">Editar meta</button>
+            </div>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 dark:bg-bbva-950 rounded-full overflow-hidden border border-slate-200/60 dark:border-slate-800">
+            <div id="goalProgressBar" class="h-full bg-gradient-to-r from-bbva-600 via-bbva-cyan to-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- KPIs Rápidos -->
+      <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div class="bg-white dark:bg-bbva-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <span id="migKpiTotalLabel" class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Migraciones</span>
+          <div class="mt-2 flex items-baseline justify-between">
+            <span id="kpiMigTotal" class="text-2xl sm:text-3xl font-extrabold text-bbva-900 dark:text-white">0</span>
+            <span class="text-xs text-slate-400">tickets</span>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-sky-400">En Curso / QA</span>
+          <div class="mt-2 flex items-baseline justify-between">
+            <span id="kpiMigInProgress" class="text-2xl sm:text-3xl font-extrabold text-blue-700 dark:text-sky-300">0</span>
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">Estancados (+7d)</span>
+          <div class="mt-2 flex items-baseline justify-between">
+            <span id="kpiMigStale" class="text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400">0</span>
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">Bloqueado / Crítico</span>
+          <div class="mt-2 flex items-baseline justify-between">
+            <span id="kpiMigCritical" class="text-2xl sm:text-3xl font-extrabold text-rose-600 dark:text-rose-400">0</span>
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between col-span-2 sm:col-span-1">
+          <span class="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Accepted / Done</span>
+          <div class="mt-2 flex items-baseline justify-between">
+            <span id="kpiMigDone" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">0</span>
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Barra de Controles: Alcance, Vista (Cards vs Kanban), Buscador y Filtros -->
+      <section class="bg-white dark:bg-bbva-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 no-print">
+        <div class="flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between">
+          <!-- Grupo Izquierdo: Alcance + Vista -->
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Selector Alcance -->
+            <div class="inline-flex p-1 bg-slate-100 dark:bg-bbva-950 rounded-xl border border-slate-200 dark:border-slate-800">
+              <button id="scopeBtn-migrations" onclick="setBoardScope('migrations')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-bbva-800 text-bbva-900 dark:text-white shadow-xs transition cursor-pointer">
+                Solo Migraciones
+              </button>
+              <button id="scopeBtn-all" onclick="setBoardScope('all')" class="px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">
+                Todos los Tickets
+              </button>
+            </div>
+
+            <!-- Conmutador Vista Tarjetas vs Kanban -->
+            <div class="inline-flex p-1 bg-slate-100 dark:bg-bbva-950 rounded-xl border border-slate-200 dark:border-slate-800">
+              <button id="viewModeBtn-grid" onclick="setBoardViewMode('grid')" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-bbva-800 text-bbva-900 dark:text-white shadow-xs transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                <span>Tarjetas</span>
+              </button>
+              <button id="viewModeBtn-kanban" onclick="setBoardViewMode('kanban')" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/></svg>
+                <span>Kanban Drag & Drop</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Buscador -->
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input type="text" id="searchInput" oninput="renderMigrationBoard()" placeholder="Buscar por clave (GLOMOMX-...), título o nota..." class="w-full pl-10 pr-4 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-bbva-950 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-bbva-600 transition" />
+          </div>
+
+          <!-- Filtros y Exportar -->
+          <div class="flex flex-wrap sm:flex-nowrap gap-2">
+            <select id="filterJiraStatus" onchange="renderMigrationBoard()" class="text-xs bg-slate-50 dark:bg-bbva-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-bbva-600 cursor-pointer">
+              <option value="ALL">Estado Jira: Todos</option>
+            </select>
+
+            <select id="filterTrafficLight" onchange="renderMigrationBoard()" class="text-xs bg-slate-50 dark:bg-bbva-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-bbva-600 cursor-pointer">
+              <option value="ALL">Semáforo: Todos</option>
+              <option value="normal">🟢 Al día</option>
+              <option value="atencion">🟡 Atención</option>
+              <option value="critico">🔴 Bloqueado / Crítico</option>
+              <option value="STALE">⏳ Estancados (+7d)</option>
+            </select>
+
+            <button onclick="exportBoardToCSV()" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-bbva-850 hover:bg-slate-200 dark:hover:bg-bbva-800 rounded-xl transition cursor-pointer" title="Exportar vista actual a CSV">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              <span>CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800 gap-2">
+          <div class="flex items-center gap-2">
+            <span id="resultsCounter">Mostrando 0 tickets</span>
+            <span class="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+            <span class="hidden sm:inline text-bbva-700 dark:text-bbva-cyan font-medium">Tip: Haz clic en cualquier tarjeta para abrir su Checklist y Bitácora</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <button onclick="backupPersonalNotes()" class="text-bbva-700 dark:text-sky-400 hover:underline font-medium cursor-pointer">Respaldar notas (.json)</button>
+            <span>•</span>
+            <span id="lastSyncText">Última importación: Nunca</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Estado Vacío Inicial -->
+      <section id="emptyState" class="bg-white dark:bg-bbva-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 sm:p-12 text-center max-w-2xl mx-auto my-6">
+        <div class="w-14 h-14 bg-bbva-100 dark:bg-bbva-850 text-bbva-700 dark:text-bbva-cyan rounded-2xl flex items-center justify-center mx-auto mb-4">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+        </div>
+        <h2 class="text-lg font-bold text-slate-900 dark:text-white">Importa tus tickets de Jira Data Center</h2>
+        <p class="text-sm text-slate-600 dark:text-slate-300 mt-1.5 max-w-md mx-auto">
+          Extrae todos tus tickets (incluyendo <strong>Accepted</strong> y <strong>Done</strong>) usando tu sesión activa de <strong>jira.globaldevtools.bbva.com</strong> o carga el dataset de prueba.
+        </p>
+        <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <button onclick="toggleModal('importModal', true)" class="bg-bbva-800 hover:bg-bbva-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+            Importar Datos Jira (JSON / CSV)
+          </button>
+          <button onclick="loadDemoData()" class="bg-bbva-100 dark:bg-bbva-850 hover:bg-sky-200/70 dark:hover:bg-bbva-800 text-bbva-900 dark:text-sky-200 text-sm font-semibold px-5 py-2.5 rounded-xl transition cursor-pointer">
+            Cargar Datos Demo (22 tickets)
+          </button>
+        </div>
+      </section>
+
+      <!-- Vista 1A: Cuadrícula de Tarjetas -->
+      <section id="ticketsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4 hidden"></section>
+
+      <!-- Vista 1B: Tablero Kanban Interactivo (Drag & Drop) -->
+      <section id="kanbanBoard" class="hidden overflow-x-auto pb-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 min-w-[960px]">
+          <!-- Columnas renderizadas dinámicamente por JS -->
+        </div>
+      </section>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 2: DASHBOARD DE PRODUCTIVIDAD Y MAPA DE CALOR               -->
+    <!-- =================================================================== -->
+    <div id="view-dashboard" class="hidden space-y-6">
+
+      <!-- Encabezado Ejecutivo -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-bbva-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-bbva-900 dark:text-white">Analítica de Rendimiento y Tickets Atendidos</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Incluye histórico completo en estado Accepted, Done, Closed y tickets activos.</p>
+        </div>
+        <div class="flex items-center gap-2 no-print">
+          <button onclick="exportDashboardSummaryCSV()" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-bbva-800 dark:text-bbva-cyan bg-bbva-100 dark:bg-bbva-850 hover:bg-sky-200/70 dark:hover:bg-bbva-800 rounded-xl transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span>Descargar Reporte CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 5 KPIs Ejecutivos -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 print-break-inside">
+        <div class="bg-white dark:bg-bbva-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Atendidos</span>
+            <span class="p-2 rounded-lg bg-bbva-100 dark:bg-bbva-850 text-bbva-800 dark:text-bbva-cyan">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+            </span>
+          </div>
+          <div class="mt-3">
+            <span id="dashKpiTotal" class="text-3xl font-extrabold text-bbva-900 dark:text-white">0</span>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Universo importado de Jira</p>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-5 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 shadow-xs flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Resueltos / Accepted</span>
+            <span id="dashKpiResolutionRate" class="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300">0%</span>
+          </div>
+          <div class="mt-3">
+            <span id="dashKpiResolved" class="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">0</span>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Tasa de cierre efectivo</p>
+          </div>
+          <div class="w-full bg-slate-100 dark:bg-bbva-950 h-1.5 rounded-full mt-3 overflow-hidden">
+            <div id="dashKpiProgressBar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400">Activos / En Curso</span>
+            <span class="p-2 rounded-lg bg-blue-50 dark:bg-sky-900/40 text-blue-600 dark:text-sky-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </span>
+          </div>
+          <div class="mt-3">
+            <span id="dashKpiActive" class="text-3xl font-extrabold text-blue-700 dark:text-sky-300">0</span>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">En análisis, desarrollo o QA</p>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Estancados / Bloq.</span>
+            <span class="p-2 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+          </div>
+          <div class="mt-3">
+            <div class="flex items-baseline gap-2">
+              <span id="dashKpiStale" class="text-3xl font-extrabold text-amber-600 dark:text-amber-400">0</span>
+              <span id="dashKpiBlockedBadge" class="text-xs font-semibold text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-900/40 px-2 py-0.5 rounded-full">0 bloq.</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Abiertos sin cambio &gt; 7 días</p>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-bbva-700 dark:text-bbva-cyan">Migración vs Otros</span>
+            <span id="dashKpiMigShare" class="text-xs font-bold text-bbva-800 dark:text-bbva-cyan bg-bbva-100 dark:bg-bbva-850 px-2 py-0.5 rounded-full">0% mig.</span>
+          </div>
+          <div class="mt-3 flex items-baseline justify-between">
+            <div>
+              <span id="dashKpiMigCount" class="text-2xl font-extrabold text-bbva-900 dark:text-white">0</span>
+              <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Migración</span>
+            </div>
+            <div class="text-right">
+              <span id="dashKpiOtherCount" class="text-2xl font-extrabold text-slate-500 dark:text-slate-400">0</span>
+              <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Otras tareas</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Mapa de Calor de Actividad (Estilo GitHub Heatmap) -->
+      <section class="bg-white dark:bg-bbva-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs print-break-inside">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Mapa de Calor de Actividad y Cierres (Últimas 20 semanas)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Intensidad diaria basada en fechas de actualización y resolución (Accepted / Done).</p>
+          </div>
+          <div class="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Menos</span>
+            <span class="w-3 h-3 rounded-xs bg-slate-100 dark:bg-bbva-950 border border-slate-200 dark:border-slate-800"></span>
+            <span class="w-3 h-3 rounded-xs bg-sky-200 dark:bg-bbva-800"></span>
+            <span class="w-3 h-3 rounded-xs bg-bbva-600 dark:bg-bbva-600"></span>
+            <span class="w-3 h-3 rounded-xs bg-emerald-500 dark:bg-bbva-cyan"></span>
+            <span>Más actividad</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto pb-2">
+          <div id="activityHeatmap" class="inline-grid grid-flow-col grid-rows-7 gap-1.5 min-w-max"></div>
+        </div>
+      </section>
+
+      <!-- Gráficos Interactivos Chart.js -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-5 print-break-inside">
+        <div class="bg-white dark:bg-bbva-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col">
+          <div class="mb-3">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Distribución por Estado</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Accepted/Done, en curso, pendientes y bloqueados</p>
+          </div>
+          <div class="relative flex-1 min-h-[240px] flex items-center justify-center">
+            <canvas id="chartStatus"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col">
+          <div class="mb-3">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Tickets por Categoría</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Clasificación automática según el resumen</p>
+          </div>
+          <div class="relative flex-1 min-h-[240px]">
+            <canvas id="chartCategory"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-bbva-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col">
+          <div class="mb-3">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Evolución Mensual</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Tickets cerrados vs activos por mes</p>
+          </div>
+          <div class="relative flex-1 min-h-[240px]">
+            <canvas id="chartTimeline"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabla Ejecutiva Resumida -->
+      <section class="bg-white dark:bg-bbva-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Detalle Ejecutivo de Tickets</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Haz clic en cualquier fila para abrir el panel lateral de notas y checklist.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 no-print" id="dashTableFilters">
+            <button onclick="setDashTableFilter('ALL')" data-filter="ALL" class="dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-bbva-900 dark:bg-bbva-600 text-white transition cursor-pointer">
+              Todos (<span id="countFilterAll">0</span>)
+            </button>
+            <button onclick="setDashTableFilter('RESOLVED')" data-filter="RESOLVED" class="dash-filter-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-bbva-950 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-bbva-850 transition cursor-pointer">
+              Resueltos / Accepted (<span id="countFilterResolved">0</span>)
+            </button>
+            <button onclick="setDashTableFilter('ACTIVE')" data-filter="ACTIVE" class="dash-filter-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-bbva-950 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-bbva-850 transition cursor-pointer">
+              Activos (<span id="countFilterActive">0</span>)
+            </button>
+            <button onclick="setDashTableFilter('MIGRATION')" data-filter="MIGRATION" class="dash-filter-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-bbva-950 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-bbva-850 transition cursor-pointer">
+              Solo Migraciones (<span id="countFilterMigration">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <div class="px-4 sm:px-5 py-3 bg-slate-50 dark:bg-bbva-950/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 no-print">
+          <input type="text" id="dashSearchInput" oninput="renderDashboardTable()" placeholder="Filtrar tabla por clave, título o categoría..." class="w-full max-w-md px-3.5 py-1.5 text-xs sm:text-sm bg-white dark:bg-bbva-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-bbva-600" />
+          <span id="dashTableCount" class="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">0 registros</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50/80 dark:bg-bbva-950/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th class="py-3 px-4">Clave</th>
+                <th class="py-3 px-4">Resumen</th>
+                <th class="py-3 px-4">Categoría</th>
+                <th class="py-3 px-4">Estado Jira</th>
+                <th class="py-3 px-4">Antigüedad / Mov.</th>
+                <th class="py-3 px-4">Actualización</th>
+              </tr>
+            </thead>
+            <tbody id="dashTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL LATERAL DESLIZANTE (SLIDE-OVER DRAWER: CHECKLIST Y BITÁCORA)    -->
+  <!-- ===================================================================== -->
+  <div id="drawerBackdrop" onclick="closeTicketDrawer()" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 hidden transition-opacity"></div>
+  <aside id="ticketDrawer" class="fixed top-0 right-0 h-full w-full max-w-xl bg-white dark:bg-bbva-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
+    <!-- Cabecera Drawer -->
+    <div class="bg-bbva-900 dark:bg-bbva-950 text-white px-6 py-4 flex items-center justify-between border-b border-white/10">
+      <div class="flex items-center gap-2.5">
+        <a id="drawerJiraLink" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-mono text-xs sm:text-sm font-bold bg-bbva-700 hover:bg-bbva-600 text-white px-3 py-1 rounded-lg transition">
+          <span id="drawerTicketKey">GLOMOMX-0000</span>
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+        </a>
+        <span id="drawerStatusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/15 text-sky-200">Status</span>
+      </div>
+      <button onclick="closeTicketDrawer()" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Cuerpo Scrollable Drawer -->
+    <div id="drawerContent" class="flex-1 overflow-y-auto p-6 space-y-6">
+      <!-- Título y Descripción Jira -->
+      <div class="space-y-2">
+        <h3 id="drawerTicketSummary" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">Título del Ticket</h3>
+        <div id="drawerMetaBadges" class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400"></div>
+        <div id="drawerDescriptionBox" class="mt-3 p-3.5 rounded-xl bg-slate-50 dark:bg-bbva-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-h-36 overflow-y-auto whitespace-pre-line"></div>
+      </div>
+
+      <!-- Controles Personales: Semáforo, Columna Kanban y Fecha Objetivo -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 dark:bg-bbva-950 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Semáforo</label>
+          <select id="drawerTrafficSelect" onchange="updateActiveDrawerField('status', this.value)" class="w-full text-xs font-semibold bg-white dark:bg-bbva-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-800 dark:text-slate-100 cursor-pointer">
+            <option value="normal">🟢 Al día</option>
+            <option value="atencion">🟡 Atención</option>
+            <option value="critico">🔴 Bloqueado</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Columna Kanban</label>
+          <select id="drawerKanbanSelect" onchange="updateActiveDrawerField('kanbanCol', this.value)" class="w-full text-xs font-semibold bg-white dark:bg-bbva-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-800 dark:text-slate-100 cursor-pointer">
+            <option value="todo">Por hacer</option>
+            <option value="progress">En progreso / Análisis</option>
+            <option value="qa">Validación / UAT</option>
+            <option value="blocked">Bloqueado</option>
+            <option value="done">Accepted / Done</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Fecha Objetivo</label>
+          <input type="date" id="drawerTargetDate" onchange="updateActiveDrawerField('targetDate', this.value)" class="w-full text-xs bg-white dark:bg-bbva-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-800 dark:text-slate-100" />
+        </div>
+      </div>
+
+      <!-- Checklist Interactivo de Subtareas Personales -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-bbva-800 dark:text-bbva-cyan">Checklist Técnico Personal</h4>
+          <span id="drawerChecklistProgress" class="text-xs font-semibold text-slate-500 dark:text-slate-400">0/0 completadas</span>
+        </div>
+
+        <form onsubmit="addDrawerChecklistItem(event)" class="flex gap-2">
+          <input type="text" id="newChecklistInput" placeholder="Ej. Validar trazas HAR, confirmar en Data Wizard..." class="flex-1 text-xs bg-slate-50 dark:bg-bbva-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-bbva-600" />
+          <button type="submit" class="px-3.5 py-2 bg-bbva-800 hover:bg-bbva-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer">Añadir</button>
+        </form>
+
+        <ul id="drawerChecklistList" class="space-y-1.5"></ul>
+      </div>
+
+      <!-- Bitácora de Notas Privadas con Marca de Tiempo -->
+      <div class="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-bbva-800 dark:text-bbva-cyan">Bitácora de Seguimiento Privado</h4>
+
+        <div class="space-y-2">
+          <textarea id="drawerNoteTextarea" rows="3" placeholder="Escribe un avance, bloqueo o contacto clave para este ticket..." class="w-full text-xs bg-slate-50 dark:bg-bbva-950 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-bbva-600"></textarea>
+          <div class="flex justify-end">
+            <button onclick="addDrawerLogEntry()" class="inline-flex items-center gap-1.5 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer">
+              <span>Registrar en Bitácora</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="drawerLogsTimeline" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE RESUMEN EJECUTIVO PARA DAILY / WEEKLY                        -->
+  <!-- ===================================================================== -->
+  <div id="dailyModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-bbva-900 rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="bg-bbva-900 dark:bg-bbva-950 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Resumen Ejecutivo para Daily / Teams</h3>
+          <p class="text-xs text-sky-200">Generado automáticamente desde tus tickets activos y cierres recientes</p>
+        </div>
+        <button onclick="toggleModal('dailyModal', false)" class="text-slate-300 hover:text-white p-1.5 rounded-lg cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <textarea id="dailySummaryText" rows="11" class="w-full p-3.5 text-xs font-mono bg-slate-50 dark:bg-bbva-950 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-none"></textarea>
+        <div class="flex items-center justify-end gap-2.5">
+          <button onclick="toggleModal('dailyModal', false)" class="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-bbva-850 rounded-xl cursor-pointer">Cerrar</button>
+          <button onclick="copyDailySummary()" class="inline-flex items-center gap-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            <span>Copiar al Portapapeles</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE IMPORTACIÓN DE DATOS JIRA (HASTA 1000 TICKETS)               -->
+  <!-- ===================================================================== -->
+  <div id="importModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-bbva-900 rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="bg-bbva-900 dark:bg-bbva-950 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Importar Tickets desde Jira Data Center</h3>
+          <p class="text-xs text-sky-200">Incluye histórico completo (Accepted, Done, Closed) usando tu sesión activa</p>
+        </div>
+        <button onclick="toggleModal('importModal', false)" class="text-slate-300 hover:text-white p-1.5 rounded-lg cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+        <!-- Opción A: Enlaces directos con cookies de sesión -->
+        <div class="bg-bbva-50 dark:bg-bbva-950 border border-sky-200 dark:border-slate-700 rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-bbva-900 dark:text-bbva-cyan">Opción A · Extracción Directa con tu Sesión (Hasta 1,000 tickets)</span>
+            <span class="text-[11px] font-medium text-bbva-700 dark:text-sky-300 bg-white dark:bg-bbva-900 px-2 py-0.5 rounded-full border border-sky-200 dark:border-slate-700">10 segundos</span>
+          </div>
+          <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+            Haz clic en el enlace en el mismo navegador donde tienes abierto Jira, presiona <strong>Ctrl + A</strong> y <strong>Ctrl + C</strong> para copiar todo el texto, y pégalo abajo:
+          </p>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <a href="https://jira.globaldevtools.bbva.com/rest/api/2/search?jql=assignee=currentUser()&maxResults=1000&fields=summary,description,status,priority,created,updated,resolutiondate,resolution,issuetype,project" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-bbva-800 hover:bg-bbva-700 text-white text-xs font-semibold rounded-lg transition shadow-xs">
+              <span>1. Abrir JSON: Todos mis tickets (1,000)</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+            </a>
+            <a href="https://jira.globaldevtools.bbva.com/rest/api/2/search?jql=assignee=currentUser()%20AND%20(summary~%22Migraci%C3%B3n%22%20OR%20summary~%22Migracion%22)&maxResults=1000&fields=summary,description,status,priority,created,updated,resolutiondate,resolution,issuetype,project" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-bbva-900 hover:bg-slate-50 dark:hover:bg-bbva-850 text-bbva-800 dark:text-sky-300 border border-bbva-300 dark:border-slate-700 text-xs font-semibold rounded-lg transition">
+              <span>Abrir JSON: Solo Migraciones</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Pega aquí el texto JSON copiado de Jira:</label>
+          <textarea id="rawJsonInput" rows="4" placeholder='{"expand":"schema,names","startAt":0,"maxResults":1000,"total":85,"issues":[...]}' class="w-full px-3.5 py-2.5 text-xs font-mono bg-slate-50 dark:bg-bbva-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-bbva-600 focus:outline-none"></textarea>
+        </div>
+
+        <div class="relative flex py-1 items-center">
+          <div class="grow border-t border-slate-200 dark:border-slate-800"></div>
+          <span class="shrink mx-3 text-[11px] text-slate-400 uppercase font-bold tracking-wider">Opción B · Subir Archivo Exportado</span>
+          <div class="grow border-t border-slate-200 dark:border-slate-800"></div>
+        </div>
+
+        <div class="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-4 text-center hover:border-bbva-600 transition bg-slate-50/70 dark:bg-bbva-950/60">
+          <label class="cursor-pointer block">
+            <span class="text-xs sm:text-sm font-semibold text-bbva-800 dark:text-sky-300 block">Seleccionar archivo .CSV o .JSON descargado de Jira</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400 mt-1 block">Compatible con exportación CSV estándar de Jira (Issue key, Summary, Status, Priority, Updated...)</span>
+            <input type="file" id="fileImportInput" accept=".csv,.json,.txt" onchange="handleFileUpload(event)" class="hidden" />
+            <span class="inline-block mt-2.5 px-4 py-1.5 bg-white dark:bg-bbva-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs hover:bg-slate-100 dark:hover:bg-bbva-850">Examinar en mi equipo...</span>
+          </label>
+        </div>
+
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span>Tus checklists, columnas Kanban, semáforos y bitácoras privadas se conservan intactos al actualizar.</span>
+        </p>
+      </div>
+
+      <div class="bg-slate-50 dark:bg-bbva-950 px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
+        <button onclick="toggleModal('importModal', false)" class="px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-bbva-850 rounded-xl transition cursor-pointer">Cancelar</button>
+        <button onclick="processRawJsonPaste()" class="px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-bbva-800 hover:bg-bbva-700 rounded-xl shadow-sm transition cursor-pointer">Procesar JSON Pegado</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- LÓGICA DE APLICACIÓN COMPLETA                                         -->
+  <!-- ===================================================================== -->
+  <script>
+    const JIRA_BASE_URL = 'https://jira.globaldevtools.bbva.com';
+
+    const STORAGE_KEYS = {
+      TICKETS: 'bbva_jira_all_tickets_v3',
+      NOTES: 'bbva_jira_migraciones_notes_v1',
+      META: 'bbva_jira_meta_v3',
+      THEME: 'bbva_jira_theme_v1',
+      GOAL: 'bbva_jira_goal_target_v1'
+    };
+
+    const KANBAN_COLUMNS = [
+      { id: 'todo', title: 'Por hacer', accent: 'border-slate-400', dot: 'bg-slate-400' },
+      { id: 'progress', title: 'En progreso / Análisis', accent: 'border-blue-500', dot: 'bg-blue-500' },
+      { id: 'qa', title: 'Validación / UAT', accent: 'border-indigo-500', dot: 'bg-indigo-500' },
+      { id: 'blocked', title: 'Bloqueado', accent: 'border-rose-500', dot: 'bg-rose-500' },
+      { id: 'done', title: 'Accepted / Done', accent: 'border-emerald-500', dot: 'bg-emerald-500' }
+    ];
+
+    let state = {
+      activeTab: 'migrations',       // 'migrations' | 'dashboard'
+      boardScope: 'migrations',      // 'migrations' | 'all'
+      boardViewMode: 'grid',         // 'grid' | 'kanban'
+      dashTableFilter: 'ALL',
+      activeDrawerKey: null,
+      goalTarget: 15,
+      tickets: [],
+      personalData: {},              // { "KEY": { status, targetDate, note, kanbanCol, checklist: [], logs: [] } }
+      sourceLabel: 'Sin datos cargados',
+      lastSync: null
+    };
+
+    let chartInstances = { status: null, category: null, timeline: null };
+    let draggedTicketKey = null;
+
+    // =========================================================================
+    // INICIALIZACIÓN Y TEMA (MODO OSCURO / CLARO)
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      loadFromLocalStorage();
+      refreshAllViews();
+    });
+
+    function initTheme() {
+      const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isDark = savedTheme ? savedTheme === 'dark' : prefersDark;
+      applyTheme(isDark);
+    }
+
+    function toggleTheme() {
+      const isCurrentlyDark = document.documentElement.classList.contains('dark');
+      applyTheme(!isCurrentlyDark);
+      if (state.activeTab === 'dashboard') {
+        renderProductivityDashboard();
+      }
+    }
+
+    function applyTheme(isDark) {
+      const htmlEl = document.documentElement;
+      const iconSun = document.getElementById('iconSun');
+      const iconMoon = document.getElementById('iconMoon');
+      if (isDark) {
+        htmlEl.classList.add('dark');
+        iconSun.classList.remove('hidden');
+        iconMoon.classList.add('hidden');
+        localStorage.setItem(STORAGE_KEYS.THEME, 'dark');
+      } else {
+        htmlEl.classList.remove('dark');
+        iconSun.classList.add('hidden');
+        iconMoon.classList.remove('hidden');
+        localStorage.setItem(STORAGE_KEYS.THEME, 'light');
+      }
+    }
+
+    // =========================================================================
+    // PERSISTENCIA LOCALSTORAGE
+    // =========================================================================
+    function loadFromLocalStorage() {
+      try {
+        const savedGoal = Number(localStorage.getItem(STORAGE_KEYS.GOAL));
+        if (savedGoal > 0) state.goalTarget = savedGoal;
+
+        const savedTickets = JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKETS));
+        if (Array.isArray(savedTickets)) {
+          state.tickets = savedTickets.map(enrichTicketMetadata);
+        }
+
+        const savedNotes = JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTES));
+        if (savedNotes && typeof savedNotes === 'object') {
+          state.personalData = savedNotes;
+        }
+
+        const savedMeta = JSON.parse(localStorage.getItem(STORAGE_KEYS.META));
+        if (savedMeta) {
+          state.sourceLabel = savedMeta.sourceLabel || 'Caché local';
+          state.lastSync = savedMeta.lastSync || null;
+          updateDataSourceBadge(state.sourceLabel, savedMeta.isDemo ? 'amber' : 'emerald');
+        }
+      } catch (err) {
+        console.error('Error leyendo localStorage:', err);
+      }
+    }
+
+    function persistTickets(sourceLabel, isDemo = false) {
+      state.sourceLabel = sourceLabel;
+      state.lastSync = new Date().toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+      try {
+        localStorage.setItem(STORAGE_KEYS.TICKETS, JSON.stringify(state.tickets));
+        localStorage.setItem(STORAGE_KEYS.META, JSON.stringify({
+          sourceLabel: state.sourceLabel,
+          lastSync: state.lastSync,
+          isDemo
+        }));
+      } catch (e) {
+        console.warn('Error guardando tickets:', e);
+      }
+      updateDataSourceBadge(sourceLabel, isDemo ? 'amber' : 'emerald');
+    }
+
+    function savePersonalData() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(state.personalData));
+      } catch (e) {
+        showToast('Error al guardar cambios en el navegador.', 'error');
+      }
+    }
+
+    function ensurePersonalEntry(key) {
+      if (!state.personalData[key]) {
+        const ticket = state.tickets.find(t => t.key === key);
+        state.personalData[key] = {
+          status: ticket && ticket.isBlocked ? 'critico' : 'normal',
+          targetDate: '',
+          note: '',
+          kanbanCol: ticket ? ticket.defaultKanbanCol : 'todo',
+          checklist: [],
+          logs: []
+        };
+      }
+      // Migrar notas antiguas si existen
+      const entry = state.personalData[key];
+      if (!Array.isArray(entry.checklist)) entry.checklist = [];
+      if (!Array.isArray(entry.logs)) {
+        entry.logs = entry.note ? [{ text: entry.note, date: 'Nota previa' }] : [];
+      }
+      if (!entry.kanbanCol) {
+        const ticket = state.tickets.find(t => t.key === key);
+        entry.kanbanCol = ticket ? ticket.defaultKanbanCol : 'todo';
+      }
+      return entry;
+    }
+
+    // =========================================================================
+    // ENRIQUECIMIENTO DE TICKETS (ACCEPTED, AGING, CATEGORÍAS)
+    // =========================================================================
+    function enrichTicketMetadata(ticket) {
+      const summaryLower = (ticket.summary || '').toLowerCase();
+      const statusLower = (ticket.status || '').toLowerCase();
+
+      const isMigration = summaryLower.includes('migración') || summaryLower.includes('migracion');
+
+      // Reconocimiento explícito de Accepted, Done, Closed, Resolved
+      const resolvedKeywords = ['accepted', 'done', 'closed', 'resolved', 'cerrad', 'finaliz', 'terminad', 'resuelt', 'completad'];
+      const isResolved = Boolean(ticket.resolution) ||
+        Boolean(ticket.resolvedDate) ||
+        ticket.statusCategory === 'done' ||
+        resolvedKeywords.some(kw => statusLower.includes(kw));
+
+      const isBlocked = !isResolved && (statusLower.includes('block') || statusLower.includes('bloq') || statusLower.includes('imped'));
+
+      const qaKeywords = ['test', 'qa', 'validaci', 'uat', 'revisi', 'review', 'certific'];
+      const isQA = !isResolved && !isBlocked && qaKeywords.some(kw => statusLower.includes(kw));
+
+      const activeKeywords = ['progress', 'curso', 'desarroll', 'analys', 'análisis', 'analisis', 'implement'];
+      const isActive = !isResolved && !isBlocked && (
+        isQA ||
+        ticket.statusCategory === 'indeterminate' ||
+        activeKeywords.some(kw => statusLower.includes(kw))
+      );
+
+      // Cálculo de Aging (días desde última actualización)
+      let daysSinceUpdate = 0;
+      if (ticket.updated) {
+        const updatedDate = new Date(ticket.updated);
+        if (!isNaN(updatedDate.getTime())) {
+          daysSinceUpdate = Math.max(0, Math.floor((Date.now() - updatedDate.getTime()) / 86400000));
+        }
+      }
+      const isStale = !isResolved && daysSinceUpdate >= 7;
+
+      // Columna Kanban por defecto
+      let defaultKanbanCol = 'todo';
+      if (isResolved) defaultKanbanCol = 'done';
+      else if (isBlocked) defaultKanbanCol = 'blocked';
+      else if (isQA) defaultKanbanCol = 'qa';
+      else if (isActive) defaultKanbanCol = 'progress';
+
+      // Categoría automática
+      let category = 'Otros / Gestión';
+      if (isMigration) {
+        category = 'Migración';
+      } else if (summaryLower.includes('tagging') || summaryLower.includes('validación') || summaryLower.includes('validacion') || summaryLower.includes('tracking')) {
+        category = 'Tagging / Validación';
+      } else if (summaryLower.includes('análisis') || summaryLower.includes('analisis') || summaryLower.includes('definición') || summaryLower.includes('definicion')) {
+        category = 'Análisis Técnico';
+      } else if (summaryLower.includes('incidencia') || summaryLower.includes('bug') || summaryLower.includes('error') || summaryLower.includes('fix') || summaryLower.includes('soporte')) {
+        category = 'Incidencias / Fix';
+      } else if (summaryLower.includes('desarrollo') || summaryLower.includes('api') || summaryLower.includes('servicio') || summaryLower.includes('feature')) {
+        category = 'Desarrollo / APIs';
+      }
+
+      return {
+        ...ticket,
+        isMigration,
+        isResolved,
+        isBlocked,
+        isQA,
+        isActive,
+        daysSinceUpdate,
+        isStale,
+        defaultKanbanCol,
+        category
+      };
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN Y CONMUTADORES DE VISTA
+    // =========================================================================
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      const viewMig = document.getElementById('view-migrations');
+      const viewDash = document.getElementById('view-dashboard');
+      const btnMig = document.getElementById('tabBtn-migrations');
+      const btnDash = document.getElementById('tabBtn-dashboard');
+
+      if (tabName === 'migrations') {
+        viewMig.classList.remove('hidden');
+        viewDash.classList.add('hidden');
+        btnMig.className = 'tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-bbva-cyan text-white bg-white/10 transition cursor-pointer whitespace-nowrap';
+        btnDash.className = 'tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer whitespace-nowrap';
+        renderMigrationBoard();
+      } else {
+        viewMig.classList.add('hidden');
+        viewDash.classList.remove('hidden');
+        btnDash.className = 'tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-emerald-400 text-white bg-white/10 transition cursor-pointer whitespace-nowrap';
+        btnMig.className = 'tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-300 hover:text-white hover:bg-white/5 transition cursor-pointer whitespace-nowrap';
+        renderProductivityDashboard();
+      }
+    }
+
+    function setBoardScope(scope) {
+      state.boardScope = scope;
+      const btnMig = document.getElementById('scopeBtn-migrations');
+      const btnAll = document.getElementById('scopeBtn-all');
+      const activeClasses = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-bbva-800 text-bbva-900 dark:text-white shadow-xs transition cursor-pointer';
+      const inactiveClasses = 'px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+
+      if (scope === 'migrations') {
+        btnMig.className = activeClasses;
+        btnAll.className = inactiveClasses;
+        document.getElementById('migKpiTotalLabel').textContent = 'Total Migraciones';
+      } else {
+        btnAll.className = activeClasses;
+        btnMig.className = inactiveClasses;
+        document.getElementById('migKpiTotalLabel').textContent = 'Total Tickets';
+      }
+      updateStatusFilterOptions();
+      renderMigrationBoard();
+    }
+
+    function setBoardViewMode(mode) {
+      state.boardViewMode = mode;
+      const btnGrid = document.getElementById('viewModeBtn-grid');
+      const btnKanban = document.getElementById('viewModeBtn-kanban');
+      const activeClasses = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-bbva-800 text-bbva-900 dark:text-white shadow-xs transition cursor-pointer';
+      const inactiveClasses = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+
+      if (mode === 'grid') {
+        btnGrid.className = activeClasses;
+        btnKanban.className = inactiveClasses;
+      } else {
+        btnKanban.className = activeClasses;
+        btnGrid.className = inactiveClasses;
+      }
+      renderMigrationBoard();
+    }
+
+    function promptGoalTarget() {
+      const val = prompt('Define tu meta de tickets resueltos (Accepted / Done):', state.goalTarget);
+      const parsed = Number(val);
+      if (parsed && parsed > 0) {
+        state.goalTarget = Math.round(parsed);
+        localStorage.setItem(STORAGE_KEYS.GOAL, String(state.goalTarget));
+        renderMigrationBoard();
+        showToast(`Meta actualizada a ${state.goalTarget} tickets resueltos.`, 'success');
+      }
+    }
+
+    function toggleModal(modalId, show) {
+      const el = document.getElementById(modalId);
+      if (!el) return;
+      if (show) {
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+      } else {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+    }
+
+    // =========================================================================
+    // PESTAÑA 1: RENDERIZADO DE TARJETAS Y TABLERO KANBAN DRAG & DROP
+    // =========================================================================
+    function updateStatusFilterOptions() {
+      const select = document.getElementById('filterJiraStatus');
+      const currentVal = select.value;
+      const scopedTickets = getScopedBoardTickets();
+      const uniqueStatuses = [...new Set(scopedTickets.map(t => t.status))];
+
+      select.innerHTML = '<option value="ALL">Estado Jira: Todos</option>';
+      uniqueStatuses.forEach(st => {
+        const opt = document.createElement('option');
+        opt.value = st;
+        opt.textContent = `Jira: ${st}`;
+        select.appendChild(opt);
+      });
+      if (uniqueStatuses.includes(currentVal)) select.value = currentVal;
+    }
+
+    function getScopedBoardTickets() {
+      return state.boardScope === 'migrations'
+        ? state.tickets.filter(t => t.isMigration)
+        : state.tickets;
+    }
+
+    function getFilteredBoardTickets() {
+      const baseList = getScopedBoardTickets();
+      const query = document.getElementById('searchInput').value.toLowerCase().trim();
+      const statusFilter = document.getElementById('filterJiraStatus').value;
+      const trafficFilter = document.getElementById('filterTrafficLight').value;
+
+      return baseList.filter(ticket => {
+        const pData = ensurePersonalEntry(ticket.key);
+        const logsText = pData.logs.map(l => l.text).join(' ').toLowerCase();
+
+        const matchesQuery = !query ||
+          ticket.key.toLowerCase().includes(query) ||
+          ticket.summary.toLowerCase().includes(query) ||
+          logsText.includes(query);
+
+        const matchesStatus = statusFilter === 'ALL' || ticket.status === statusFilter;
+
+        let matchesTraffic = true;
+        if (trafficFilter === 'STALE') {
+          matchesTraffic = ticket.isStale;
+        } else if (trafficFilter !== 'ALL') {
+          matchesTraffic = pData.status === trafficFilter;
+        }
+
+        return matchesQuery && matchesStatus && matchesTraffic;
+      });
+    }
+
+    function renderMigrationBoard() {
+      const scopedList = getScopedBoardTickets();
+      const emptyState = document.getElementById('emptyState');
+      const grid = document.getElementById('ticketsGrid');
+      const kanban = document.getElementById('kanbanBoard');
+      const counter = document.getElementById('resultsCounter');
+      const lastSyncEl = document.getElementById('lastSyncText');
+
+      document.getElementById('badgeCountScope').textContent = scopedList.length;
+      lastSyncEl.textContent = state.lastSync ? `Última importación: ${state.lastSync}` : 'Última importación: Nunca';
+
+      // KPIs del Tablero
+      const total = scopedList.length;
+      const done = scopedList.filter(t => t.isResolved).length;
+      const active = scopedList.filter(t => t.isActive).length;
+      const stale = scopedList.filter(t => t.isStale).length;
+      const critical = scopedList.filter(t => {
+        const p = state.personalData[t.key];
+        return t.isBlocked || (p && p.status === 'critico');
+      }).length;
+
+      document.getElementById('kpiMigTotal').textContent = total;
+      document.getElementById('kpiMigInProgress').textContent = active;
+      document.getElementById('kpiMigStale').textContent = stale;
+      document.getElementById('kpiMigCritical').textContent = critical;
+      document.getElementById('kpiMigDone').textContent = done;
+
+      // Actualizar Barra de Meta Personal (sobre el universo total resuelto)
+      const totalResolvedGlobal = state.tickets.filter(t => t.isResolved).length;
+      const pct = Math.min(100, Math.round((totalResolvedGlobal / state.goalTarget) * 100));
+      document.getElementById('goalProgressText').textContent = `${totalResolvedGlobal} / ${state.goalTarget} resueltos (${pct}%)`;
+      document.getElementById('goalProgressBar').style.width = `${pct}%`;
+
+      if (state.tickets.length === 0) {
+        emptyState.classList.remove('hidden');
+        grid.classList.add('hidden');
+        kanban.classList.add('hidden');
+        counter.textContent = 'Mostrando 0 tickets';
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      const filtered = getFilteredBoardTickets();
+      counter.textContent = `Mostrando ${filtered.length} de ${scopedList.length} tickets`;
+
+      if (state.boardViewMode === 'grid') {
+        kanban.classList.add('hidden');
+        grid.classList.remove('hidden');
+        renderGridCards(grid, filtered);
+      } else {
+        grid.classList.add('hidden');
+        kanban.classList.remove('hidden');
+        renderKanbanColumns(kanban, filtered);
+      }
+    }
+
+    function getAgingBadgeHtml(ticket) {
+      if (ticket.isResolved) return '';
+      if (ticket.daysSinceUpdate >= 15) {
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 animate-pulse" title="Sin movimiento en Jira hace ${ticket.daysSinceUpdate} días">🔥 Estancado: ${ticket.daysSinceUpdate}d</span>`;
+      }
+      if (ticket.daysSinceUpdate >= 7) {
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800" title="Sin actualización hace ${ticket.daysSinceUpdate} días">⏳ Sin mov: ${ticket.daysSinceUpdate}d</span>`;
+      }
+      return '';
+    }
+
+    function renderGridCards(container, list) {
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full bg-white dark:bg-bbva-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center text-slate-500 dark:text-slate-400 text-sm">
+            No se encontraron tickets con los filtros actuales. Prueba cambiando el alcance a <strong>"Todos los Tickets"</strong>.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(ticket => {
+        const pData = ensurePersonalEntry(ticket.key);
+        const jiraUrl = `${JIRA_BASE_URL}/browse/${encodeURIComponent(ticket.key)}`;
+
+        let jiraBadgeClass = 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+        if (ticket.isActive) jiraBadgeClass = 'bg-blue-50 dark:bg-sky-950 text-blue-700 dark:text-sky-300 border-blue-200 dark:border-sky-800';
+        if (ticket.isResolved) jiraBadgeClass = 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+        if (ticket.isBlocked) jiraBadgeClass = 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800';
+
+        const borderColors = {
+          normal: 'border-l-emerald-500',
+          atencion: 'border-l-amber-400',
+          critico: 'border-l-rose-500'
+        };
+        const cardBorder = borderColors[pData.status] || 'border-l-emerald-500';
+
+        const completedTasks = pData.checklist.filter(i => i.done).length;
+        const totalTasks = pData.checklist.length;
+        const latestLog = pData.logs[0];
+
+        return `
+          <article onclick="openTicketDrawer('${escapeHtml(ticket.key)}')" class="group bg-white dark:bg-bbva-900 rounded-2xl border border-slate-200 dark:border-slate-800 border-l-4 ${cardBorder} shadow-xs hover:shadow-md hover:border-bbva-600/50 dark:hover:border-bbva-cyan/40 transition p-4 sm:p-5 flex flex-col justify-between gap-3.5 cursor-pointer">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <a href="${jiraUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 font-mono text-xs font-bold text-bbva-800 dark:text-bbva-cyan bg-bbva-100 dark:bg-bbva-850 hover:bg-sky-200/80 dark:hover:bg-bbva-800 px-2.5 py-1 rounded-lg transition" title="Abrir ticket en Jira">
+                    <span>${escapeHtml(ticket.key)}</span>
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                  </a>
+                  <span class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-bbva-950 text-slate-600 dark:text-slate-300">${escapeHtml(ticket.category)}</span>
+                  ${getAgingBadgeHtml(ticket)}
+                </div>
+
+                <span class="shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${jiraBadgeClass}">
+                  ${escapeHtml(ticket.status)}
+                </span>
+              </div>
+
+              <h3 class="text-sm sm:text-base font-semibold text-slate-900 dark:text-white group-hover:text-bbva-700 dark:group-hover:text-bbva-cyan transition leading-snug">
+                ${escapeHtml(ticket.summary)}
+              </h3>
+
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                <span>Prioridad: <strong class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(ticket.priority)}</strong></span>
+                <span>•</span>
+                <span>Actualizado: ${formatDate(ticket.updated)}</span>
+                ${pData.targetDate ? `<span>•</span><span class="text-bbva-700 dark:text-sky-300 font-medium">Obj: ${escapeHtml(pData.targetDate)}</span>` : ''}
+              </div>
+            </div>
+
+            <!-- Resumen de Checklist, Bitácora y Semáforo Rápido -->
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-3 text-slate-500 dark:text-slate-400 truncate">
+                ${totalTasks > 0 ? `
+                  <span class="inline-flex items-center gap-1 font-medium ${completedTasks === totalTasks ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'}">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    ${completedTasks}/${totalTasks}
+                  </span>
+                ` : ''}
+                <span class="truncate italic text-[11px]">
+                  ${latestLog ? escapeHtml(latestLog.text) : 'Clic para añadir checklist o nota...'}
+                </span>
+              </div>
+
+              <select onclick="event.stopPropagation()" onchange="updateQuickTraffic('${escapeHtml(ticket.key)}', this.value)" class="shrink-0 text-[11px] font-semibold bg-slate-50 dark:bg-bbva-950 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-700 dark:text-slate-200 cursor-pointer">
+                <option value="normal" ${pData.status === 'normal' ? 'selected' : ''}>🟢 Al día</option>
+                <option value="atencion" ${pData.status === 'atencion' ? 'selected' : ''}>🟡 Atención</option>
+                <option value="critico" ${pData.status === 'critico' ? 'selected' : ''}>🔴 Bloqueado</option>
+              </select>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderKanbanColumns(container, list) {
+      const gridWrapper = container.firstElementChild;
+      gridWrapper.innerHTML = KANBAN_COLUMNS.map(col => {
+        const colTickets = list.filter(t => ensurePersonalEntry(t.key).kanbanCol === col.id);
+
+        const cardsHtml = colTickets.map(ticket => {
+          const pData = ensurePersonalEntry(ticket.key);
+          const completedTasks = pData.checklist.filter(i => i.done).length;
+          const totalTasks = pData.checklist.length;
+          const dotColor = pData.status === 'critico' ? 'bg-rose-500' : (pData.status === 'atencion' ? 'bg-amber-400' : 'bg-emerald-500');
+
+          return `
+            <div draggable="true"
+                 ondragstart="handleDragStart(event, '${escapeHtml(ticket.key)}')"
+                 ondragend="handleDragEnd(event)"
+                 onclick="openTicketDrawer('${escapeHtml(ticket.key)}')"
+                 class="kanban-card bg-white dark:bg-bbva-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-xs hover:shadow-md space-y-2">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="font-mono text-[11px] font-bold text-bbva-800 dark:text-bbva-cyan">${escapeHtml(ticket.key)}</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-bbva-950 text-slate-600 dark:text-slate-300 font-medium">${escapeHtml(ticket.status)}</span>
+                  <span class="w-2.5 h-2.5 rounded-full ${dotColor}" title="Semáforo personal"></span>
+                </div>
+              </div>
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-100 line-clamp-3 leading-snug">
+                ${escapeHtml(ticket.summary)}
+              </p>
+              <div class="flex items-center justify-between pt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                <span>${getAgingBadgeHtml(ticket) || formatDate(ticket.updated)}</span>
+                ${totalTasks > 0 ? `<span class="font-semibold text-bbva-700 dark:text-sky-300">☑ ${completedTasks}/${totalTasks}</span>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="kanban-col bg-slate-100/80 dark:bg-bbva-950/70 rounded-2xl border border-slate-200 dark:border-slate-800 border-t-4 ${col.accent} p-3 flex flex-col gap-3 min-h-[420px] transition-colors"
+               ondragover="handleDragOver(event)"
+               ondragleave="handleDragLeave(event)"
+               ondrop="handleDrop(event, '${col.id}')">
+            <div class="flex items-center justify-between px-1">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full ${col.dot}"></span>
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">${col.title}</h4>
+              </div>
+              <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-white dark:bg-bbva-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                ${colTickets.length}
+              </span>
+            </div>
+            <div class="flex-1 space-y-2.5">
+              ${cardsHtml || '<div class="h-24 border border-dashed border-slate-300 dark:border-slate-800 rounded-xl flex items-center justify-center text-[11px] text-slate-400">Arrastra tickets aquí</div>'}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Handlers Drag & Drop Kanban
+    function handleDragStart(event, key) {
+      draggedTicketKey = key;
+      event.currentTarget.classList.add('dragging');
+      event.dataTransfer.effectAllowed = 'move';
+    }
+    function handleDragEnd(event) {
+      event.currentTarget.classList.remove('dragging');
+      document.querySelectorAll('.kanban-col').forEach(c => c.classList.remove('drag-over'));
+    }
+    function handleDragOver(event) {
+      event.preventDefault();
+      event.currentTarget.classList.add('drag-over');
+    }
+    function handleDragLeave(event) {
+      event.currentTarget.classList.remove('drag-over');
+    }
+    function handleDrop(event, targetColId) {
+      event.preventDefault();
+      event.currentTarget.classList.remove('drag-over');
+      if (!draggedTicketKey) return;
+      const entry = ensurePersonalEntry(draggedTicketKey);
+      entry.kanbanCol = targetColId;
+      if (targetColId === 'blocked') entry.status = 'critico';
+      savePersonalData();
+      renderMigrationBoard();
+      draggedTicketKey = null;
+    }
+
+    function updateQuickTraffic(key, statusVal) {
+      const entry = ensurePersonalEntry(key);
+      entry.status = statusVal;
+      if (statusVal === 'critico') entry.kanbanCol = 'blocked';
+      savePersonalData();
+      renderMigrationBoard();
+    }
+
+    // =========================================================================
+    // PANEL LATERAL DESLIZANTE (SLIDE-OVER DRAWER: CHECKLIST Y BITÁCORA)
+    // =========================================================================
+    function openTicketDrawer(key) {
+      const ticket = state.tickets.find(t => t.key === key);
+      if (!ticket) return;
+
+      state.activeDrawerKey = key;
+      const pData = ensurePersonalEntry(key);
+
+      document.getElementById('drawerTicketKey').textContent = ticket.key;
+      document.getElementById('drawerJiraLink').href = `${JIRA_BASE_URL}/browse/${encodeURIComponent(ticket.key)}`;
+      document.getElementById('drawerStatusBadge').textContent = ticket.status;
+      document.getElementById('drawerTicketSummary').textContent = ticket.summary;
+
+      document.getElementById('drawerMetaBadges').innerHTML = `
+        <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-bbva-950 font-medium">${escapeHtml(ticket.category)}</span>
+        <span>•</span>
+        <span>Prioridad: <strong>${escapeHtml(ticket.priority)}</strong></span>
+        <span>•</span>
+        <span>Actualizado: ${formatDate(ticket.updated)} (${ticket.daysSinceUpdate}d)</span>
+      `;
+
+      const descBox = document.getElementById('drawerDescriptionBox');
+      descBox.textContent = ticket.description
+        ? ticket.description
+        : 'Sin descripción extendida importada. Haz clic en la clave arriba para abrir la ficha completa en Jira Data Center.';
+
+      document.getElementById('drawerTrafficSelect').value = pData.status;
+      document.getElementById('drawerKanbanSelect').value = pData.kanbanCol;
+      document.getElementById('drawerTargetDate').value = pData.targetDate || '';
+
+      renderDrawerChecklist();
+      renderDrawerLogs();
+
+      document.getElementById('drawerBackdrop').classList.remove('hidden');
+      document.getElementById('ticketDrawer').classList.remove('translate-x-full');
+    }
+
+    function closeTicketDrawer() {
+      state.activeDrawerKey = null;
+      document.getElementById('drawerBackdrop').classList.add('hidden');
+      document.getElementById('ticketDrawer').classList.add('translate-x-full');
+      renderMigrationBoard();
+    }
+
+    function updateActiveDrawerField(field, value) {
+      if (!state.activeDrawerKey) return;
+      const entry = ensurePersonalEntry(state.activeDrawerKey);
+      entry[field] = value;
+      savePersonalData();
+      renderMigrationBoard();
+    }
+
+    function renderDrawerChecklist() {
+      if (!state.activeDrawerKey) return;
+      const entry = ensurePersonalEntry(state.activeDrawerKey);
+      const listEl = document.getElementById('drawerChecklistList');
+      const progEl = document.getElementById('drawerChecklistProgress');
+
+      const completed = entry.checklist.filter(i => i.done).length;
+      progEl.textContent = `${completed}/${entry.checklist.length} completadas`;
+
+      if (entry.checklist.length === 0) {
+        listEl.innerHTML = `<li class="text-xs text-slate-400 italic py-1">Aún no hay subtareas personales. Añade una arriba para dividir tu trabajo.</li>`;
+        return;
+      }
+
+      listEl.innerHTML = entry.checklist.map((item, idx) => `
+        <li class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-bbva-950 border border-slate-200/80 dark:border-slate-800">
+          <label class="flex items-center gap-2.5 cursor-pointer flex-1">
+            <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleDrawerChecklistItem(${idx})" class="w-4 h-4 rounded text-bbva-600 focus:ring-bbva-600 cursor-pointer" />
+            <span class="text-xs ${item.done ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200 font-medium'}">${escapeHtml(item.text)}</span>
+          </label>
+          <button onclick="deleteDrawerChecklistItem(${idx})" class="text-slate-400 hover:text-rose-500 p-1 cursor-pointer" title="Eliminar subtarea">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </li>
+      `).join('');
+    }
+
+    function addDrawerChecklistItem(event) {
+      event.preventDefault();
+      if (!state.activeDrawerKey) return;
+      const input = document.getElementById('newChecklistInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const entry = ensurePersonalEntry(state.activeDrawerKey);
+      entry.checklist.push({ text, done: false });
+      savePersonalData();
+      input.value = '';
+      renderDrawerChecklist();
+    }
+
+    function toggleDrawerChecklistItem(idx) {
+      if (!state.activeDrawerKey) return;
+      const entry = ensurePersonalEntry(state.activeDrawerKey);
+      if (entry.checklist[idx]) {
+        entry.checklist[idx].done = !entry.checklist[idx].done;
+        savePersonalData();
+        renderDrawerChecklist();
+      }
+    }
+
+    function deleteDrawerChecklistItem(idx) {
+      if (!state.activeDrawerKey) return;
+      const entry = ensurePersonalEntry(state.activeDrawerKey);
+      entry.checklist.splice(idx, 1);
+      savePersonalData();
+      renderDrawerChecklist();
+    }
+
+    function renderDrawerLogs() {
+      if (!state.activeDrawerKey) return;
+      const entry = ensurePersonalEntry(state.activeDrawerKey);
+      const timeline = document.getElementById('drawerLogsTimeline');
+
+      if (entry.logs.length === 0) {
+        timeline.innerHTML = `<p class="text-xs text-slate-400 italic">No hay registros en la bitácora de este ticket.</p>`;
+        return;
+      }
+
+      timeline.innerHTML = entry.logs.map((log, idx) => `
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-bbva-950 border border-slate-200/80 dark:border-slate-800 space-y-1">
+          <div class="flex items-center justify-between text-[10px] font-bold text-bbva-700 dark:text-bbva-cyan">
+            <span>${escapeHtml(log.date)}</span>
+            <button onclick="deleteDrawerLogEntry(${idx})" class="text-slate-400 hover:text-rose-500 font-normal cursor-pointer">Borrar</button>
+          </div>
+          <p class="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">${escapeHtml(log.text)}</p>
+        </div>
+      `).join('');
+    }
+
+    function addDrawerLogEntry() {
+      if (!state.activeDrawerKey) return;
+      const textarea = document.getElementById('drawerNoteTextarea');
+      const text = textarea.value.trim();
+      if (!text) return;
+
+      const entry = ensurePersonalEntry(state.activeDrawerKey);
+      const timestamp = new Date().toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      entry.logs.unshift({ text, date: timestamp });
+      entry.note = text; // Compatibilidad
+      savePersonalData();
+      textarea.value = '';
+      renderDrawerLogs();
+      showToast('Nota añadida a la bitácora.', 'success');
+    }
+
+    function deleteDrawerLogEntry(idx) {
+      if (!state.activeDrawerKey) return;
+      const entry = ensurePersonalEntry(state.activeDrawerKey);
+      entry.logs.splice(idx, 1);
+      savePersonalData();
+      renderDrawerLogs();
+    }
+
+    // =========================================================================
+    // GENERADOR DE RESUMEN EJECUTIVO PARA DAILY / TEAMS
+    // =========================================================================
+    function openDailySummaryModal() {
+      if (state.tickets.length === 0) {
+        showToast('Importa tus tickets o carga los datos demo primero.', 'warning');
+        return;
+      }
+
+      const todayStr = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: '2-digit', month: 'long' });
+      const recentDone = state.tickets.filter(t => t.isResolved && t.daysSinceUpdate <= 7);
+      const inProgress = state.tickets.filter(t => t.isActive);
+      const blocked = state.tickets.filter(t => {
+        const p = state.personalData[t.key];
+        return t.isBlocked || (p && p.status === 'critico');
+      });
+
+      const formatLine = (t) => {
+        const p = state.personalData[t.key];
+        const lastNote = p && p.logs && p.logs[0] ? ` → ${p.logs[0].text}` : '';
+        return `• [${t.key}] ${t.summary} (${t.status})${lastNote}`;
+      };
+
+      const report = [
+        `📋 REPORTE DE SEGUIMIENTO JIRA (${todayStr.toUpperCase()})`,
+        ``,
+        `✅ CERRADOS / ACCEPTED RECIENTES (${recentDone.length}):`,
+        recentDone.length ? recentDone.slice(0, 8).map(formatLine).join('\n') : '• Sin cierres registrados en los últimos 7 días.',
+        ``,
+        `🚀 EN CURSO / VALIDACIÓN HOY (${inProgress.length}):`,
+        inProgress.length ? inProgress.slice(0, 10).map(formatLine).join('\n') : '• Sin tickets activos en curso.',
+        ``,
+        `🚨 BLOQUEOS / ATENCIÓN REQUERIDA (${blocked.length}):`,
+        blocked.length ? blocked.map(formatLine).join('\n') : '• Sin bloqueos reportados.'
+      ].join('\n');
+
+      document.getElementById('dailySummaryText').value = report;
+      toggleModal('dailyModal', true);
+    }
+
+    function copyDailySummary() {
+      const textarea = document.getElementById('dailySummaryText');
+      textarea.select();
+      document.execCommand('copy');
+      showToast('Resumen Daily copiado al portapapeles.', 'success');
+    }
+
+    // =========================================================================
+    // PESTAÑA 2: DASHBOARD DE PRODUCTIVIDAD Y HEATMAP ESTILO GITHUB
+    // =========================================================================
+    function renderProductivityDashboard() {
+      const all = state.tickets;
+      const total = all.length;
+      const resolved = all.filter(t => t.isResolved).length;
+      const active = all.filter(t => t.isActive).length;
+      const blocked = all.filter(t => t.isBlocked).length;
+      const stale = all.filter(t => t.isStale).length;
+      const pending = Math.max(0, total - resolved - active - blocked);
+
+      const migCount = all.filter(t => t.isMigration).length;
+      const otherCount = total - migCount;
+
+      const resolutionRate = total > 0 ? Math.round((resolved / total) * 100) : 0;
+      const migShare = total > 0 ? Math.round((migCount / total) * 100) : 0;
+
+      document.getElementById('dashKpiTotal').textContent = total;
+      document.getElementById('dashKpiResolved').textContent = resolved;
+      document.getElementById('dashKpiResolutionRate').textContent = `${resolutionRate}%`;
+      document.getElementById('dashKpiProgressBar').style.width = `${resolutionRate}%`;
+
+      document.getElementById('dashKpiActive').textContent = active;
+      document.getElementById('dashKpiStale').textContent = stale;
+      document.getElementById('dashKpiBlockedBadge').textContent = `${blocked} bloq.`;
+
+      document.getElementById('dashKpiMigCount').textContent = migCount;
+      document.getElementById('dashKpiOtherCount').textContent = otherCount;
+      document.getElementById('dashKpiMigShare').textContent = `${migShare}% mig.`;
+
+      document.getElementById('countFilterAll').textContent = total;
+      document.getElementById('countFilterResolved').textContent = resolved;
+      document.getElementById('countFilterActive').textContent = active + blocked + pending;
+      document.getElementById('countFilterMigration').textContent = migCount;
+
+      renderActivityHeatmap(all);
+      renderDashboardCharts({ resolved, active, pending, blocked, all });
+      renderDashboardTable();
+    }
+
+    function renderActivityHeatmap(all) {
+      const container = document.getElementById('activityHeatmap');
+      if (!container) return;
+
+      // Contar actividad por fecha YYYY-MM-DD (usando updated y resolvedDate)
+      const activityByDay = {};
+      all.forEach(t => {
+        [t.updated, t.resolvedDate].forEach(dateStr => {
+          if (!dateStr) return;
+          const d = new Date(dateStr);
+          if (isNaN(d.getTime())) return;
+          const key = d.toISOString().split('T')[0];
+          activityByDay[key] = (activityByDay[key] || 0) + 1;
+        });
+      });
+
+      // Generar últimos 140 días (20 semanas x 7 días)
+      const totalDays = 140;
+      const today = new Date();
+      const cells = [];
+
+      for (let i = totalDays - 1; i >= 0; i--) {
+        const d = new Date(today.getTime() - i * 86400000);
+        const key = d.toISOString().split('T')[0];
+        const count = activityByDay[key] || 0;
+        const labelDate = d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
+
+        let bgClass = 'bg-slate-100 dark:bg-bbva-950 border-slate-200 dark:border-slate-800';
+        if (count >= 4) bgClass = 'bg-emerald-500 dark:bg-bbva-cyan border-emerald-600 dark:border-bbva-cyan';
+        else if (count >= 2) bgClass = 'bg-bbva-600 dark:bg-bbva-600 border-bbva-700';
+        else if (count === 1) bgClass = 'bg-sky-200 dark:bg-bbva-800 border-sky-300 dark:border-bbva-700';
+
+        cells.push(`
+          <div class="w-3.5 h-3.5 rounded-xs border ${bgClass} transition-transform hover:scale-125"
+               title="${labelDate}: ${count} ${count === 1 ? 'movimiento' : 'movimientos'}"></div>
+        `);
+      }
+
+      container.innerHTML = cells.join('');
+    }
+
+    function renderDashboardCharts({ resolved, active, pending, blocked, all }) {
+      if (typeof Chart === 'undefined') return;
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#cbd5e1' : '#475569';
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : '#f1f5f9';
+
+      // 1. Dona de Estado
+      const ctxStatus = document.getElementById('chartStatus');
+      if (chartInstances.status) chartInstances.status.destroy();
+
+      chartInstances.status = new Chart(ctxStatus, {
+        type: 'doughnut',
+        data: {
+          labels: ['Accepted / Done', 'En Curso / QA', 'Pendientes', 'Bloqueados'],
+          datasets: [{
+            data: [resolved, active, pending, blocked],
+            backgroundColor: ['#10b981', '#1973B8', '#94a3b8', '#f43f5e'],
+            borderWidth: 2,
+            borderColor: isDark ? '#072146' : '#ffffff',
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { color: textColor, boxWidth: 12, padding: 14, font: { size: 11, family: 'Inter' } }
+            }
+          }
+        }
+      });
+
+      // 2. Barras por Categoría
+      const categoryCounts = {};
+      all.forEach(t => { categoryCounts[t.category] = (categoryCounts[t.category] || 0) + 1; });
+      const sortedCats = Object.entries(categoryCounts).sort((a, b) => b[1] - a[1]);
+
+      const ctxCategory = document.getElementById('chartCategory');
+      if (chartInstances.category) chartInstances.category.destroy();
+
+      chartInstances.category = new Chart(ctxCategory, {
+        type: 'bar',
+        data: {
+          labels: sortedCats.map(c => c[0]),
+          datasets: [{
+            label: 'Tickets',
+            data: sortedCats.map(c => c[1]),
+            backgroundColor: isDark ? '#2dcccd' : '#004481',
+            borderRadius: 6,
+            barThickness: 18
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { beginAtZero: true, ticks: { color: textColor, stepSize: 1, font: { size: 11 } }, grid: { color: gridColor } },
+            y: { ticks: { color: textColor, font: { size: 11, weight: '500' } }, grid: { display: false } }
+          }
+        }
+      });
+
+      // 3. Evolución Mensual
+      const monthlyMap = {};
+      all.forEach(t => {
+        const refDateStr = t.resolvedDate || t.updated || t.created;
+        const d = new Date(refDateStr);
+        if (isNaN(d.getTime())) return;
+        const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        if (!monthlyMap[monthKey]) monthlyMap[monthKey] = { resolved: 0, open: 0 };
+        if (t.isResolved) monthlyMap[monthKey].resolved += 1;
+        else monthlyMap[monthKey].open += 1;
+      });
+
+      const sortedMonths = Object.keys(monthlyMap).sort();
+      const monthLabels = sortedMonths.map(ym => {
+        const [y, m] = ym.split('-');
+        return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString('es-ES', { month: 'short', year: '2-digit' });
+      });
+
+      const ctxTimeline = document.getElementById('chartTimeline');
+      if (chartInstances.timeline) chartInstances.timeline.destroy();
+
+      chartInstances.timeline = new Chart(ctxTimeline, {
+        type: 'bar',
+        data: {
+          labels: monthLabels.length ? monthLabels : ['Sin datos'],
+          datasets: [
+            { label: 'Accepted / Done', data: sortedMonths.map(m => monthlyMap[m].resolved), backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'Activos / Pendientes', data: sortedMonths.map(m => monthlyMap[m].open), backgroundColor: '#1973B8', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, padding: 14, font: { size: 11 } } }
+          },
+          scales: {
+            x: { stacked: true, grid: { display: false }, ticks: { color: textColor, font: { size: 11 } } },
+            y: { stacked: true, beginAtZero: true, ticks: { color: textColor, stepSize: 1, font: { size: 11 } }, grid: { color: gridColor } }
+          }
+        }
+      });
+    }
+
+    function setDashTableFilter(filterKey) {
+      state.dashTableFilter = filterKey;
+      document.querySelectorAll('.dash-filter-btn').forEach(btn => {
+        if (btn.dataset.filter === filterKey) {
+          btn.className = 'dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-bbva-900 dark:bg-bbva-600 text-white transition cursor-pointer';
+        } else {
+          btn.className = 'dash-filter-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-bbva-950 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-bbva-850 transition cursor-pointer';
+        }
+      });
+      renderDashboardTable();
+    }
+
+    function renderDashboardTable() {
+      const tbody = document.getElementById('dashTableBody');
+      const countEl = document.getElementById('dashTableCount');
+      const query = (document.getElementById('dashSearchInput').value || '').toLowerCase().trim();
+
+      const filtered = state.tickets.filter(t => {
+        if (state.dashTableFilter === 'RESOLVED' && !t.isResolved) return false;
+        if (state.dashTableFilter === 'ACTIVE' && t.isResolved) return false;
+        if (state.dashTableFilter === 'MIGRATION' && !t.isMigration) return false;
+        if (!query) return true;
+        return t.key.toLowerCase().includes(query) ||
+          t.summary.toLowerCase().includes(query) ||
+          t.category.toLowerCase().includes(query) ||
+          t.status.toLowerCase().includes(query);
+      });
+
+      countEl.textContent = `${filtered.length} registros`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 px-4 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">No hay tickets para mostrar en esta selección.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(t => {
+        const jiraUrl = `${JIRA_BASE_URL}/browse/${encodeURIComponent(t.key)}`;
+        let statusBadge = 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
+        if (t.isResolved) statusBadge = 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300';
+        else if (t.isBlocked) statusBadge = 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300';
+        else if (t.isActive) statusBadge = 'bg-blue-100 dark:bg-sky-950 text-blue-800 dark:text-sky-300';
+
+        const catBadge = t.isMigration
+          ? 'bg-bbva-100 dark:bg-bbva-850 text-bbva-900 dark:text-bbva-cyan font-semibold'
+          : 'bg-slate-100 dark:bg-bbva-950 text-slate-700 dark:text-slate-300';
+
+        return `
+          <tr onclick="openTicketDrawer('${escapeHtml(t.key)}')" class="hover:bg-slate-50 dark:hover:bg-bbva-850/60 transition cursor-pointer">
+            <td class="py-3 px-4 whitespace-nowrap">
+              <a href="${jiraUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="font-mono text-xs font-bold text-bbva-700 dark:text-bbva-cyan hover:underline">
+                ${escapeHtml(t.key)} ↗
+              </a>
+            </td>
+            <td class="py-3 px-4 max-w-md">
+              <p class="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 line-clamp-2">${escapeHtml(t.summary)}</p>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-0.5 rounded-md text-[11px] ${catBadge}">${escapeHtml(t.category)}</span>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${statusBadge}">${escapeHtml(t.status)}</span>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap text-xs">
+              ${t.isResolved ? '<span class="text-emerald-600 dark:text-emerald-400 font-medium">Cerrado</span>' : (getAgingBadgeHtml(t) || `<span class="text-slate-500 dark:text-slate-400">Hace ${t.daysSinceUpdate}d</span>`)}
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+              ${formatDate(t.updated)}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // IMPORTACIÓN JSON / CSV Y DATASET DE DEMOSTRACIÓN (22 TICKETS)
+    // =========================================================================
+    function normalizeJiraApiIssues(issues) {
+      return issues.map(issue => {
+        const fields = issue.fields || {};
+        const statusObj = fields.status || {};
+        const statusCat = (statusObj.statusCategory && statusObj.statusCategory.key) || '';
+        const resolutionName = fields.resolution ? (fields.resolution.name || String(fields.resolution)) : '';
+
+        return enrichTicketMetadata({
+          key: issue.key,
+          summary: fields.summary || 'Sin título',
+          description: typeof fields.description === 'string' ? fields.description : '',
+          status: statusObj.name || 'Desconocido',
+          statusCategory: statusCat,
+          priority: (fields.priority && fields.priority.name) || 'Media',
+          project: (fields.project && (fields.project.name || fields.project.key)) || 'GLOMOMX',
+          issueType: (fields.issuetype && fields.issuetype.name) || 'Tarea',
+          created: fields.created || '',
+          updated: fields.updated || new Date().toISOString(),
+          resolvedDate: fields.resolutiondate || '',
+          resolution: resolutionName
+        });
+      });
+    }
+
+    function processRawJsonPaste() {
+      const raw = document.getElementById('rawJsonInput').value.trim();
+      if (!raw) {
+        showToast('Pega primero el contenido JSON copiado de Jira.', 'warning');
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        const issues = Array.isArray(parsed) ? parsed : (parsed.issues || []);
+        if (!Array.isArray(issues) || issues.length === 0) {
+          throw new Error('No se encontraron incidencias en el JSON.');
+        }
+        state.tickets = normalizeJiraApiIssues(issues);
+        persistTickets(`Jira JSON (${state.tickets.length} tickets)`, false);
+        refreshAllViews();
+        toggleModal('importModal', false);
+        document.getElementById('rawJsonInput').value = '';
+        showToast(`¡Listo! Se importaron ${state.tickets.length} tickets correctamente.`, 'success');
+      } catch (err) {
+        showToast('Error al leer JSON: ' + err.message, 'error');
+      }
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const content = e.target.result;
+        if (file.name.toLowerCase().endsWith('.json')) {
+          document.getElementById('rawJsonInput').value = content;
+          processRawJsonPaste();
+        } else {
+          parseJiraCsv(content);
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function parseJiraCsv(csvText) {
+      try {
+        const cleanText = csvText.replace(/^\uFEFF/, '');
+        const lines = cleanText.split(/\r?\n/).filter(l => l.trim().length > 0);
+        if (lines.length < 2) throw new Error('El archivo CSV está vacío.');
+
+        const delimiter = (lines[0].split(';').length > lines[0].split(',').length) ? ';' : ',';
+        const headers = splitCsvLine(lines[0], delimiter).map(h => h.toLowerCase().trim());
+        const findCol = (candidates) => headers.findIndex(h => candidates.some(c => h === c || h.includes(c)));
+
+        const idxKey = findCol(['issue key', 'clave de incidencia', 'clave', 'key']);
+        const idxSummary = findCol(['summary', 'resumen', 'título', 'titulo']);
+        const idxDesc = findCol(['description', 'descripción', 'descripcion']);
+        const idxStatus = findCol(['status', 'estado']);
+        const idxPriority = findCol(['priority', 'prioridad']);
+        const idxProject = findCol(['project name', 'project key', 'proyecto']);
+        const idxCreated = findCol(['created', 'creada']);
+        const idxUpdated = findCol(['updated', 'actualizada']);
+        const idxResolved = findCol(['resolved', 'resuelta']);
+        const idxResolution = findCol(['resolution', 'resolución']);
+
+        if (idxKey === -1 || idxSummary === -1) {
+          throw new Error('El CSV debe incluir las columnas "Issue key" y "Summary".');
+        }
+
+        const imported = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = splitCsvLine(lines[i], delimiter);
+          const rawKey = (cols[idxKey] || '').trim();
+          if (!rawKey) continue;
+
+          imported.push(enrichTicketMetadata({
+            key: rawKey,
+            summary: (cols[idxSummary] || 'Sin título').trim(),
+            description: idxDesc !== -1 ? (cols[idxDesc] || '').trim() : '',
+            status: idxStatus !== -1 ? (cols[idxStatus] || 'Abierto').trim() : 'Abierto',
+            statusCategory: '',
+            priority: idxPriority !== -1 ? (cols[idxPriority] || 'Media').trim() : 'Media',
+            project: idxProject !== -1 ? (cols[idxProject] || 'GLOMOMX').trim() : 'GLOMOMX',
+            created: idxCreated !== -1 ? (cols[idxCreated] || '').trim() : '',
+            updated: idxUpdated !== -1 && cols[idxUpdated] ? cols[idxUpdated].trim() : new Date().toISOString(),
+            resolvedDate: idxResolved !== -1 ? (cols[idxResolved] || '').trim() : '',
+            resolution: idxResolution !== -1 ? (cols[idxResolution] || '').trim() : ''
+          }));
+        }
+
+        state.tickets = imported;
+        persistTickets(`CSV Jira (${imported.length} tickets)`, false);
+        refreshAllViews();
+        toggleModal('importModal', false);
+        showToast(`Se importaron ${imported.length} tickets desde CSV.`, 'success');
+      } catch (err) {
+        showToast('Error procesando CSV: ' + err.message, 'error');
+      }
+    }
+
+    function splitCsvLine(line, delimiter) {
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === '"') {
+          if (inQuotes && line[i + 1] === '"') { current += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (char === delimiter && !inQuotes) {
+          result.push(current); current = '';
+        } else {
+          current += char;
+        }
+      }
+      result.push(current);
+      return result;
+    }
+
+    function loadDemoData() {
+      const now = new Date();
+      const isoDaysAgo = (days) => new Date(now.getTime() - days * 86400000).toISOString();
+
+      const rawDemo = [
+        // Migraciones (varios estados incluyendo Accepted, Done, Test, Blocked y estancados)
+        { key: 'GLOMOMX-320582', summary: 'TAGGING ANÁLISIS - [MX] - Migración a DW: Funds Withdrawal from Equity Contracts', description: 'Migración de eventos hacia Data Wizard. Validar eliminación de duplicidad en app_on_click_start.', status: 'Test', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(16), updated: isoDaysAgo(1) },
+        { key: 'GLOMOMX-321024', summary: 'TAGGING ANÁLISIS - [MX] - Migración a DW: P2P Onboarding CODI', description: 'Sustitución de variable user state por user.userstate para identificar usuario logado.', status: 'In Progress', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(14), updated: isoDaysAgo(2) },
+        { key: 'GLOMOMX-319840', summary: 'Migración de eventos Data Wizard - Flujo Contratación Fondos', status: 'Accepted', resolution: 'Done', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(42), updated: isoDaysAgo(24), resolvedDate: isoDaysAgo(24) },
+        { key: 'GLOMOMX-318912', summary: 'Migración de librerías de analítica v4 en módulo Transferencias Internacionales', status: 'Accepted', resolution: 'Done', priority: 'Media', project: 'GloMo MX', created: isoDaysAgo(65), updated: isoDaysAgo(49), resolvedDate: isoDaysAgo(49) },
+        { key: 'GLOMOMX-321450', summary: 'Migración a DW: Consulta de Movimientos Tarjeta Crédito Oro', description: 'Pendiente de definición de atributos en el contrato backend de Tarjetas.', status: 'Blocked', priority: 'Crítica', project: 'GloMo MX', created: isoDaysAgo(19), updated: isoDaysAgo(16) },
+        { key: 'GLOMOMX-321890', summary: 'Migración a DW: Alta de Beneficiarios y Límites Operativos', status: 'To Do', priority: 'Media', project: 'GloMo MX', created: isoDaysAgo(11), updated: isoDaysAgo(9) },
+        { key: 'GLOMOMX-317501', summary: 'Migración de trazas Custom Tag en Login Biométrico', status: 'Accepted', resolution: 'Done', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(82), updated: isoDaysAgo(68), resolvedDate: isoDaysAgo(68) },
+        { key: 'GLOMOMX-322015', summary: 'Migración a DW: Simulador de Crédito Hipotecario App', status: 'Analysing', priority: 'Media', project: 'GloMo MX', created: isoDaysAgo(4), updated: isoDaysAgo(0) },
+        { key: 'GLOMOMX-316890', summary: 'Migración a DW: Consulta de Estados de Cuenta PDF', status: 'Accepted', resolution: 'Done', priority: 'Media', project: 'GloMo MX', created: isoDaysAgo(105), updated: isoDaysAgo(91), resolvedDate: isoDaysAgo(91) },
+        { key: 'GLOMOMX-320112', summary: 'Migración a DW: Pagos Recurrentes y Domiciliación', status: 'Done', resolution: 'Done', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(25), updated: isoDaysAgo(5), resolvedDate: isoDaysAgo(5) },
+
+        // Otras tareas (Tagging, Validación, Análisis, Incidencias)
+        { key: 'GLOMOMX-323611', summary: 'Tagging Validación - (Cells) [MX] - CARD TRACKING', description: 'Validación de evento Custom Tag: Internal Links en rastreo de tarjeta con archivo HAR.', status: 'Test', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(8), updated: isoDaysAgo(1) },
+        { key: 'GLOMOMX-306530', summary: 'Tagging - (Cells)[MX] Validación [GL] BBVA PLAN - Rendimiento en Plan', status: 'Blocked', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(21), updated: isoDaysAgo(3) },
+        { key: 'GLOMOMX-319220', summary: 'Tagging Validación - [MX] - Flujo Pago de Servicios CFE y Telmex', status: 'Accepted', resolution: 'Done', priority: 'Media', project: 'GloMo MX', created: isoDaysAgo(38), updated: isoDaysAgo(29), resolvedDate: isoDaysAgo(29) },
+        { key: 'GLOMOMX-318105', summary: 'Análisis Técnico - Definición esquema JSON para App On Start', status: 'Accepted', resolution: 'Done', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(60), updated: isoDaysAgo(46), resolvedDate: isoDaysAgo(46) },
+        { key: 'GLOMOMX-320911', summary: 'Incidencia - Duplicidad de evento app_on_click_start en AOCS', status: 'Accepted', resolution: 'Fixed', priority: 'Crítica', project: 'GloMo MX', created: isoDaysAgo(15), updated: isoDaysAgo(3), resolvedDate: isoDaysAgo(3) },
+        { key: 'GLOMOMX-316440', summary: 'Tagging Validación - [MX] - Apertura Cuenta Digital Express', status: 'Accepted', resolution: 'Done', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(92), updated: isoDaysAgo(78), resolvedDate: isoDaysAgo(78) },
+        { key: 'GLOMOMX-321774', summary: 'Validación HAR y trazas en entorno integrado - Módulo Seguros Auto', status: 'In Progress', priority: 'Media', project: 'GloMo MX', created: isoDaysAgo(6), updated: isoDaysAgo(1) },
+        { key: 'GLOMOMX-319605', summary: 'Bug - Parámetro userstate nulo en sesión recurrente iOS', status: 'Resolved', resolution: 'Fixed', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(34), updated: isoDaysAgo(20), resolvedDate: isoDaysAgo(20) },
+        { key: 'GLOMOMX-322110', summary: 'Análisis Técnico - Nuevos eventos de conversión en Portabilidad Nómina', status: 'To Do', priority: 'Baja', project: 'GloMo MX', created: isoDaysAgo(2), updated: isoDaysAgo(2) },
+        { key: 'GLOMOMX-317990', summary: 'Tagging Validación - [MX] - Bloqueo Temporal de Tarjeta Débito', status: 'Accepted', resolution: 'Done', priority: 'Media', project: 'GloMo MX', created: isoDaysAgo(74), updated: isoDaysAgo(58), resolvedDate: isoDaysAgo(58) },
+        { key: 'GLOMOMX-315900', summary: 'Desarrollo / APIs - Integración catálogo de eventos GloMo MX', status: 'Accepted', resolution: 'Done', priority: 'Media', project: 'GloMo MX', created: isoDaysAgo(118), updated: isoDaysAgo(102), resolvedDate: isoDaysAgo(102) },
+        { key: 'GLOMOMX-320400', summary: 'Tagging Validación - [MX] - Retiro sin Tarjeta en Cajero', status: 'Accepted', resolution: 'Done', priority: 'Alta', project: 'GloMo MX', created: isoDaysAgo(28), updated: isoDaysAgo(6), resolvedDate: isoDaysAgo(6) }
+      ];
+
+      state.tickets = rawDemo.map(enrichTicketMetadata);
+
+      // Precargar checklists y bitácoras de muestra si el usuario aún no tiene datos propios
+      if (!state.personalData['GLOMOMX-320582']) {
+        state.personalData['GLOMOMX-320582'] = {
+          status: 'normal',
+          targetDate: new Date(now.getTime() + 3 * 86400000).toISOString().split('T')[0],
+          kanbanCol: 'qa',
+          checklist: [
+            { text: 'Eliminar evento duplicado app_on_click_start en Data Wizard', done: true },
+            { text: 'Adjuntar evidencia visual recortada en comentario Jira', done: true },
+            { text: 'Confirmar cierre en QA con Juan Pablo', done: false }
+          ],
+          logs: [
+            { text: 'Guía actualizada en Data Wizard y evidencia adjunta en Jira.', date: 'Ayer, 18:20' }
+          ]
+        };
+      }
+      if (!state.personalData['GLOMOMX-321450']) {
+        state.personalData['GLOMOMX-321450'] = {
+          status: 'critico',
+          targetDate: new Date(now.getTime() + 2 * 86400000).toISOString().split('T')[0],
+          kanbanCol: 'blocked',
+          checklist: [
+            { text: 'Solicitar payload actualizado al equipo backend de Tarjetas', done: true },
+            { text: 'Mapear campos en catálogo Data Wizard', done: false }
+          ],
+          logs: [
+            { text: 'Bloqueado esperando definición de contrato API de movimientos.', date: 'Hace 2 días' }
+          ]
+        };
+      }
+      savePersonalData();
+
+      persistTickets('Modo Demo (22 tickets)', true);
+      refreshAllViews();
+      showToast('Dataset de demostración cargado (22 tickets, incl. Accepted).', 'info');
+    }
+
+    function refreshAllViews() {
+      document.getElementById('badgeCountAll').textContent = state.tickets.length;
+      updateStatusFilterOptions();
+      renderMigrationBoard();
+      renderProductivityDashboard();
+    }
+
+    // =========================================================================
+    // EXPORTACIÓN CSV, RESPALDO Y UTILIDADES
+    // =========================================================================
+    function exportBoardToCSV() {
+      const list = getFilteredBoardTickets();
+      if (!list.length) return showToast('No hay tickets en pantalla para exportar.', 'warning');
+      exportTicketsArrayToCSV(list, 'tablero_jira_bbva');
+    }
+
+    function exportDashboardSummaryCSV() {
+      if (!state.tickets.length) return showToast('No hay tickets importados para exportar.', 'warning');
+      exportTicketsArrayToCSV(state.tickets, 'reporte_productividad_jira_bbva');
+    }
+
+    function exportTicketsArrayToCSV(list, prefix) {
+      const headers = ['Clave', 'Categoría', 'Resumen', 'Estado Jira', 'Resuelto (Accepted/Done)', 'Prioridad', 'Días sin mov.', 'Actualización', 'Semáforo', 'Columna Kanban', 'Fecha Objetivo', 'Última Nota', 'URL Jira'];
+      const rows = list.map(t => {
+        const p = ensurePersonalEntry(t.key);
+        const lastNote = p.logs[0] ? p.logs[0].text : '';
+        return [
+          t.key, t.category, t.summary, t.status, t.isResolved ? 'Sí' : 'No', t.priority,
+          t.daysSinceUpdate, formatDate(t.updated), p.status, p.kanbanCol, p.targetDate, lastNote,
+          `${JIRA_BASE_URL}/browse/${t.key}`
+        ].map(val => `"${String(val || '').replace(/"/g, '""')}"`).join(',');
+      });
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      downloadFile(csvContent, `${prefix}_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+      showToast('Archivo CSV descargado.', 'success');
+    }
+
+    function backupPersonalNotes() {
+      downloadFile(JSON.stringify(state.personalData, null, 2), `respaldo_notas_jira_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+      showToast('Respaldo de notas y checklists descargado.', 'success');
+    }
+
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function updateDataSourceBadge(text, color) {
+      const badge = document.getElementById('dataSourceBadge');
+      if (!badge) return;
+      const dotColor = color === 'emerald' ? 'bg-emerald-400' : (color === 'amber' ? 'bg-amber-400' : 'bg-slate-400');
+      badge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span> ${escapeHtml(text)}`;
+    }
+
+    function formatDate(dateStr) {
+      if (!dateStr) return '—';
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        warning: 'bg-amber-900 text-white border-amber-700',
+        info: 'bg-bbva-900 text-white border-bbva-700'
+      };
+      const toast = document.createElement('div');
+      toast.className = `${colors[type] || colors.info} border px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium pointer-events-auto transition-all duration-300`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3800);
+    }
+  </script>
+</body>
+</html>
